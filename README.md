@@ -31,9 +31,9 @@ The sold-pet projection requires an integer ID and a string name with a non-whit
 
 The HTML retains HTTP methods, timings and diagnostics while masking generated usernames in URLs and errors. A local run saves the projected pairs separately under `test-results/` in a timestamped JSON file. The CI artifact contains the HTML report.
 
-## Verified results
+## CI results
 
-[Actions run #3](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/runs/47944359375) passed all three scenarios on [commit `6680335`](https://github.com/Melnioks/sqli-exercise-2-petstore-api/commit/668033554c2cbf00edf9acda705c9a91dc9dfda2). The run produced 433 pairs across 22 names. The [HTML report artifact](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/runs/47944359375/artifacts/16116256649) is retained for seven days. The badge above follows the current status of the workflow on `main`.
+Open the [successful Actions runs on `main`](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/workflows/petstore-api.yml?query=branch%3Amain+is%3Asuccess). The newest run appears first, alongside its tested commit. Open that run, download `playwright-report` under **Artifacts**, and open the extracted `index.html` to see the test results and sold-pet summary. GitHub retains reports for seven days. The badge above shows the current workflow status.
 
 Temporarily swapping the `Milo` and `Luna` counts kept the total at three and made the exact per-name assertion fail before the live request.
 
