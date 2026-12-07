@@ -71,7 +71,7 @@ test('projects sold pets and counts them by name', async ({ request }, testInfo)
     expect(counts, 'Exact synthetic counts by name').toEqual({ Milo: 2, Luna: 1 });
   });
 
-  await test.step('Live API: GET /pet/findByStatus?status=sold returns 200 and sold records', async () => {
+  await test.step('Live API: verify sold-pet response and counts by name', async () => {
     const response = await findSoldPets(request);
     expect(response.status(), 'Find sold pets HTTP status').toBe(200);
     const records = parseSoldPetsJson(await response.text());
@@ -91,6 +91,17 @@ test('projects sold pets and counts them by name', async ({ request }, testInfo)
         + `${records.length - pairs.length} rows excluded for unusable id/name, `
         + `${pairs.filter(pet => typeof pet.id === 'string').length} ids preserved as decimal strings`,
     });
+
+    const groupsFromResponse = Object.groupBy(
+      records.filter(({ name }) => typeof name === 'string'),
+      ({ name }) => name,
+    );
+    const responseNames = Object.keys(groupsFromResponse);
+    const mismatchedNameCount = responseNames.filter(
+      name => !Object.hasOwn(counts, name) || counts[name] !== groupsFromResponse[name].length,
+    ).length;
+    expect(mismatchedNameCount, 'Names missing or miscounted against the API response').toBe(0);
+    expect(Object.keys(counts).length, 'Distinct name count matches the API response').toBe(responseNames.length);
 
     if (!process.env.CI) {
       const timestamp = new Date().toISOString().replaceAll(':', '-');

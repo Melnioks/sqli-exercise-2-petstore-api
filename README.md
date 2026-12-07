@@ -20,16 +20,16 @@ Playwright Test uses its HTTP request context against the public Swagger Petstor
 |---|---|---|
 | Create a user and read it by name | SQLI Exercise 2, pp. 2–3, and Swagger v2 | **Creates and reads a unique user** expects POST and GET to return 200 and compares every submitted field. |
 | Use unique test data and clean up | Implementation brief and Swagger v2 DELETE operation | The test generates a synthetic UUID-based username. After a successful POST, `finally` attempts DELETE for that username and expects 200. If both checks fail, the test preserves the main error and reports the cleanup error separately. |
-| Project sold pets to `{id, name}` and count by name | SQLI Exercise 2, Swagger v2 and implementation brief | **Projects sold pets and counts them by name** has a fixed-data step with manually specified pairs and counts and a separate live GET step. |
+| Project sold pets to `{id, name}` and count by name | SQLI Exercise 2, Swagger v2 and implementation brief | **Projects sold pets and counts them by name** checks exact pairs and counts on fixed data and compares live counts to the GET response. |
 | Include an independent negative case | SQLI Exercise 2 and Swagger v2 | **Returns 404 for a unique user that was never created** uses a fresh UUID-based username. |
 | Run three tests in CI and publish an HTML report | SQLI Exercise 2 and implementation brief | [GitHub Actions workflow](.github/workflows/petstore-api.yml), lockfile and report. |
 | Demonstrate test sensitivity and describe how to stabilize the suite | SQLI Exercise 2 and implementation brief | The mutation log and restored test run are listed below. The stability recommendation follows the coverage table. |
 
 Swagger v2 specifies 200 for both successful GET operations and 404 for an absent user. The public demo returned 200 for POST and DELETE in the verified run. The v2 document gives no explicit success code for those two operations. [Swagger Petstore v2 contract](https://petstore.swagger.io/v2/swagger.json)
 
-The fixed array includes two sold pets with the same name, a second sold name, an available pet and a sold row with a null name. The live step checks HTTP 200, a JSON array, the status of each row and that every projected row contributes one count. The exact pairs and per-name counts are asserted on the fixed array.
+The fixed array includes two sold pets with the same name, a second sold name, an available pet and a sold row with a null name. The live step checks HTTP 200, a JSON array, the status of each row and the projected total. It independently groups the records in that same response by their names and checks for missing or unexpected names and incorrect counts.
 
-`src/petstore.js` handles HTTP calls. `src/sold-pets.js` parses, projects and counts data without performing I/O. The projection preserves names exactly, including case and whitespace, and counts each eligible row. A sold row needs an integer ID and a string name to form a pair. The report records how many rows lacked a usable ID or name. IDs wider than JavaScript's safe integer range are written as exact decimal strings to preserve their digits. The live test accepts an empty list and places no expectations on specific names, IDs or dataset size.
+`src/petstore.js` handles HTTP calls. `src/sold-pets.js` parses, projects and counts data without performing I/O. The projection preserves names exactly, including case and whitespace, and counts each eligible row. A sold row needs an integer ID and a string name to form a pair. The report records how many rows lacked a usable ID or name. A row with a string name still contributes to the expected live count if its ID is unusable, so dropping it causes a mismatch. IDs wider than JavaScript's safe integer range are written as exact decimal strings to preserve their digits. The live test accepts an empty list and places no expectations on specific names, IDs or dataset size.
 
 ## Recommended approach to stability
 
