@@ -39,7 +39,7 @@ For a deterministic suite, run a dedicated Petstore instance in CI and reset it 
 
 - Open the HTML report at `playwright-report/index.html` with `npm run report`. GitHub Actions uploads the report when it exists, including after a test failure.
 - Find the local sold-pet result at `test-results/**/sold-pets-<UTC timestamp>.json`. Its contents are the projected pairs from that run. Use `new PetNameCounts(pairs).countByName()` to reproduce the grouped counts from those pairs.
-- The HTML contains test results, named checks and aggregate diagnostics. The report omits automatic HTTP steps because their URLs include generated usernames. Tracing is disabled and the local projection stays outside the uploaded directory.
+- The HTML contains test results, named checks and HTTP steps with their methods, timings and error diagnostics. The report masks generated usernames in request URLs and error text. Tracing is disabled and the local projection stays outside the uploaded directory.
 - CI runs on pushes to `main` and on manual dispatch. The limits are 8 seconds per HTTP request, 30 seconds per test, 75 seconds for Playwright and 5 minutes for the job. The suite uses one worker and zero retries.
 
 ## Verification
@@ -50,6 +50,6 @@ The expanded name checks passed in a full local run on 8 December 2026 CET. The 
 
 The mutation check in `evidence/mutation-check.txt` used the original fixed array and swapped `Milo` and `Luna` in the count map. The total stayed at 3 and the exact per-name assertion failed before the HTTP step. The full live run passed after the original source was restored.
 
-The bundled HTML uses the report filter. A separate local failure probe confirmed that the filter keeps named checks and removes automatic HTTP steps.
+The original bundled HTML uses the earlier report filter. The current filter retains HTTP steps and masks generated usernames.
 
 `actionlint` validated the workflow locally. The badge displays the GitHub Actions status for `main`.

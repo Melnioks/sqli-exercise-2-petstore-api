@@ -6,7 +6,7 @@ export default defineConfig({
   retries: 0,
   timeout: 30_000,
   globalTimeout: 75_000,
-  reporter: [['list'], ['./report-privacy.js'], ['html', { open: 'never' }]],
+  reporter: [['./report-privacy.js'], ['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: 'https://petstore.swagger.io/v2/',
     extraHTTPHeaders: { Accept: 'application/json' },

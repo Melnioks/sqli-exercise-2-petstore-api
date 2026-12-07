@@ -1,17 +1,31 @@
-function removeApiSteps(steps) {
-  for (let index = steps.length - 1; index >= 0; index--) {
-    const step = steps[index];
-    if (step.category === 'pw:api') {
-      steps.splice(index, 1);
-    } else {
-      removeApiSteps(step.steps);
+const generatedUsername = /\b(?:qa|missing)-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi;
+
+function maskFields(record, fields) {
+  for (const field of fields) {
+    if (typeof record?.[field] === 'string') {
+      record[field] = record[field].replaceAll(generatedUsername, '{username}');
     }
   }
 }
 
+function maskError(error) {
+  for (let current = error; current; current = current.cause) {
+    maskFields(current, ['message', 'stack', 'snippet', 'value']);
+  }
+}
+
 export default class ReportPrivacy {
+  onStepBegin(_test, _result, step) {
+    // Playwright puts HTTP request paths in the step subtitle.
+    maskFields(step, ['title', 'subtitle']);
+    maskFields(step.params, ['url']);
+  }
+
+  onStepEnd(_test, _result, step) {
+    maskError(step.error);
+  }
+
   onTestEnd(_test, result) {
-    // Implicit API steps include complete URLs. Keep the named checks and their errors.
-    removeApiSteps(result.steps);
+    result.errors.forEach(maskError);
   }
 }
