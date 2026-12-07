@@ -52,23 +52,32 @@ test('creates and reads a unique user', async ({ request }) => {
 
 test('projects sold pets and counts them by name', async ({ request }, testInfo) => {
   await test.step('Synthetic data: verify exact pairs and counts by name', () => {
-    const records = parseSoldPetsJson(`[
-      { "id": 1, "name": "Milo", "status": "sold" },
-      { "id": 2, "name": "Milo", "status": "sold" },
-      { "id": 9223372036854775807, "name": "Luna", "status": "sold" },
-      { "id": 4, "name": "Milo", "status": "available" },
-      { "id": 5, "name": null, "status": "sold" }
+    const records = parseSoldPetsJson(String.raw`[
+      { "id": 1, "name": "", "status": "sold" },
+      { "id": 2, "name": "   ", "status": "sold" },
+      { "id": 3, "name": "\t\n", "status": "sold" },
+      { "id": 4, "name": null, "status": "sold" },
+      { "id": 5, "status": "sold" },
+      { "id": 6, "name": 42, "status": "sold" },
+      { "id": 7, "name": "A", "status": "sold" },
+      { "id": 8, "name": "Milo", "status": "sold" },
+      { "id": 9, "name": "Milo", "status": "sold" },
+      { "id": 9223372036854775807, "name": " Milo ", "status": "sold" },
+      { "id": 11, "name": "milo", "status": "sold" },
+      { "id": 12, "name": "Milo", "status": "available" }
     ]`);
     const pairs = soldPetPairs(records);
     expect(pairs).toEqual([
-      { id: 1, name: 'Milo' },
-      { id: 2, name: 'Milo' },
-      { id: '9223372036854775807', name: 'Luna' },
+      { id: 7, name: 'A' },
+      { id: 8, name: 'Milo' },
+      { id: 9, name: 'Milo' },
+      { id: '9223372036854775807', name: ' Milo ' },
+      { id: 11, name: 'milo' },
     ]);
 
     const counts = new PetNameCounts(pairs).countByName();
-    expect(Object.values(counts).reduce((sum, count) => sum + count, 0), 'Synthetic total').toBe(3);
-    expect(counts, 'Exact synthetic counts by name').toEqual({ Milo: 2, Luna: 1 });
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0), 'Synthetic total').toBe(5);
+    expect(counts, 'Exact synthetic counts by name').toEqual({ A: 1, Milo: 2, ' Milo ': 1, milo: 1 });
   });
 
   await test.step('Live API: verify sold-pet response and counts by name', async () => {
@@ -80,6 +89,11 @@ test('projects sold pets and counts them by name', async ({ request }, testInfo)
     const unexpectedStatuses = records.filter(pet => pet?.status !== 'sold').length;
     expect(unexpectedStatuses, 'Rows without the requested sold status').toBe(0);
 
+    const stringNameRecords = records.filter(({ name }) => typeof name === 'string');
+    const namedRecords = stringNameRecords.filter(({ name }) => name.trim().length > 0);
+    const blankCount = stringNameRecords.length - namedRecords.length;
+    const missingOrNonStringCount = records.length - stringNameRecords.length;
+
     const pairs = soldPetPairs(records);
     const counts = new PetNameCounts(pairs).countByName();
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
@@ -88,20 +102,18 @@ test('projects sold pets and counts them by name', async ({ request }, testInfo)
     testInfo.annotations.push({
       type: 'Live sold-pet result',
       description: `${pairs.length} pairs, ${Object.keys(counts).length} distinct names, `
-        + `${records.length - pairs.length} rows excluded for unusable id/name, `
+        + `${records.length - pairs.length} rows excluded for unusable id/name `
+        + `(${blankCount} blank names, ${missingOrNonStringCount} missing or non-string names), `
         + `${pairs.filter(pet => typeof pet.id === 'string').length} ids preserved as decimal strings`,
     });
 
-    const groupsFromResponse = Object.groupBy(
-      records.filter(({ name }) => typeof name === 'string'),
-      ({ name }) => name,
-    );
+    const groupsFromResponse = Object.groupBy(namedRecords, ({ name }) => name);
     const responseNames = Object.keys(groupsFromResponse);
     const mismatchedNameCount = responseNames.filter(
       name => !Object.hasOwn(counts, name) || counts[name] !== groupsFromResponse[name].length,
     ).length;
-    expect(mismatchedNameCount, 'Names missing or miscounted against the API response').toBe(0);
-    expect(Object.keys(counts).length, 'Distinct name count matches the API response').toBe(responseNames.length);
+    expect(mismatchedNameCount, 'Valid names missing or miscounted against the API response').toBe(0);
+    expect(Object.keys(counts).length, 'Distinct valid name count matches the API response').toBe(responseNames.length);
 
     if (!process.env.CI) {
       const timestamp = new Date().toISOString().replaceAll(':', '-');

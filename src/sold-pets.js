@@ -16,7 +16,9 @@ export function parseSoldPetsJson(text) {
 export function soldPetPairs(pets) {
   const pairs = [];
   for (const pet of pets) {
-    if (pet?.status !== 'sold' || typeof pet.name !== 'string') continue;
+    if (pet?.status !== 'sold' || typeof pet.name !== 'string' || pet.name.trim().length === 0) {
+      continue;
+    }
 
     const { id, name } = pet;
     if (Number.isSafeInteger(id)) {
