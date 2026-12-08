@@ -29,11 +29,11 @@ The user scenarios generate independent UUID-based synthetic usernames. After a 
 
 The sold-pet projection requires an integer ID and a string name with a non-whitespace character. It preserves accepted names exactly and writes wide IDs as decimal strings. The live step independently groups usable names from the same response, checks every name and count, and reports excluded rows. The synthetic step checks blank and missing names, case, surrounding spaces and repeated names.
 
-The HTML retains HTTP methods, timings and diagnostics while masking generated usernames in URLs and errors. A local run saves the projected pairs separately under `test-results/` in a timestamped JSON file. The CI artifact contains the HTML report.
+The HTML retains HTTP methods, timings and diagnostics while masking generated usernames in URLs and errors. A successful sold-pet check saves two JSON files under `test-results/` with a shared timestamp. Both come from the same API response: `sold-pets-*.json` contains the projected pairs and `pet-name-counts-*.json` contains the counts by name.
 
 ## CI results
 
-Open the [successful Actions runs on `main`](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/workflows/petstore-api.yml?query=branch%3Amain+is%3Asuccess). The newest run appears first, alongside its tested commit. Open that run, download `playwright-report` under **Artifacts**, and open the extracted `index.html` to see the test results and sold-pet summary. GitHub retains reports for seven days. The badge above shows the current workflow status.
+Open the [successful Actions runs on `main`](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/workflows/petstore-api.yml?query=branch%3Amain+is%3Asuccess). The newest run appears first, alongside its tested commit. Under **Artifacts**, download `playwright-report` and open its `index.html` for the test results. Download `sold-pet-results` for the two JSON files from that run. GitHub retains both artifacts for seven days. The badge above shows the current workflow status.
 
 Temporarily swapping the `Milo` and `Luna` counts kept the total at three and made the exact per-name assertion fail before the live request.
 

@@ -115,11 +115,11 @@ test('projects sold pets and counts them by name', async ({ request }, testInfo)
     expect(mismatchedNameCount, 'Valid names missing or miscounted against the API response').toBe(0);
     expect(Object.keys(counts).length, 'Distinct valid name count matches the API response').toBe(responseNames.length);
 
-    if (!process.env.CI) {
-      const timestamp = new Date().toISOString().replaceAll(':', '-');
-      const path = testInfo.outputPath(`sold-pets-${timestamp}.json`);
-      await writeFile(path, JSON.stringify(pairs, null, 2) + '\n');
-    }
+    const timestamp = new Date().toISOString().replaceAll(':', '-');
+    const pairsPath = testInfo.outputPath(`sold-pets-${timestamp}.json`);
+    const countsPath = testInfo.outputPath(`pet-name-counts-${timestamp}.json`);
+    await writeFile(pairsPath, JSON.stringify(pairs, null, 2) + '\n');
+    await writeFile(countsPath, JSON.stringify(counts, null, 2) + '\n');
   });
 });
 

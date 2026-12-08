@@ -30,3 +30,16 @@ jobs:
           path: playwright-report/
           if-no-files-found: error
           retention-days: 7
+      - name: Upload sold-pet JSON results
+        if: >-
+          ${{ !cancelled()
+            && hashFiles('test-results/**/sold-pets-*.json') != ''
+            && hashFiles('test-results/**/pet-name-counts-*.json') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sold-pet-results
+          path: |
+            test-results/**/sold-pets-*.json
+            test-results/**/pet-name-counts-*.json
+          if-no-files-found: error
+          retention-days: 7
