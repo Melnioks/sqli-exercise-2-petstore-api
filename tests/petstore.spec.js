@@ -1,8 +1,67 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { createUser, deleteUser, findSoldPets, getUser } from '../src/petstore.js';
 import { parseSoldPetsJson, PetNameCounts, soldPetPairs } from '../src/sold-pets.js';
+
+function expectedSoldPets(body) {
+  let rows;
+  try {
+    // Read every integer ID from the wire independently of the projection parser.
+    rows = JSON.parse(body, (key, value, { source } = {}) => (
+      key === 'id' && typeof value === 'number' && /^-?\d+$/.test(source)
+        ? BigInt(source)
+        : value
+    ));
+  } catch {
+    throw new Error('Sold-pets response must be valid JSON');
+  }
+  if (!Array.isArray(rows)) throw new Error('Sold-pets response must be an array');
+
+  const pairs = [];
+  let blankNames = 0;
+  let missingIds = 0;
+  for (const [index, pet] of rows.entries()) {
+    const row = `Sold-pet row ${index + 1}`;
+    if (pet?.status !== 'sold') throw new Error(`${row} must have sold status`);
+    if (typeof pet.name !== 'string') throw new Error(`${row} must have a string name`);
+
+    const hasId = Object.hasOwn(pet, 'id');
+    const { id, name } = pet;
+    if (hasId && (typeof id !== 'bigint' || id < -9223372036854775808n || id > 9223372036854775807n)) {
+      throw new Error(`${row} must have a signed int64 ID when present`);
+    }
+
+    const blankName = name.trim().length === 0;
+    if (blankName) blankNames++;
+    if (!hasId) missingIds++;
+    if (blankName || !hasId) continue;
+
+    const safeId = id >= Number.MIN_SAFE_INTEGER && id <= Number.MAX_SAFE_INTEGER;
+    pairs.push({ id: safeId ? Number(id) : id.toString(10), name });
+  }
+
+  return { pairs, rawCount: rows.length, blankNames, missingIds };
+}
+
+function verifySoldPets(body) {
+  const { pairs: expectedPairs, ...stats } = expectedSoldPets(body);
+  const pairs = soldPetPairs(parseSoldPetsJson(body));
+  const counts = new PetNameCounts(pairs).countByName();
+  const groups = Object.groupBy(expectedPairs, ({ name }) => name);
+  const expectedCounts = Object.fromEntries(
+    Object.entries(groups).map(([name, rows]) => [name, rows.length]),
+  );
+
+  expect(pairs.length, 'Processed sold-pet row count').toBe(expectedPairs.length);
+  const firstMismatch = pairs.findIndex((pair, index) => !isDeepStrictEqual(pair, expectedPairs[index]));
+  expect(firstMismatch, 'First mismatched id/name pair index (zero-based)').toBe(-1);
+  expect(Object.keys(counts).length, 'Distinct sold-pet name count').toBe(Object.keys(expectedCounts).length);
+  expect(isDeepStrictEqual(counts, expectedCounts), 'Exact sold-pet counts by name').toBe(true);
+
+  return { pairs, counts, ...stats };
+}
 
 test('creates and reads a unique user', async ({ request }) => {
   const username = `qa-${randomUUID()}`;
@@ -51,79 +110,77 @@ test('creates and reads a unique user', async ({ request }) => {
 });
 
 test('projects sold pets and counts them by name', async ({ request }, testInfo) => {
-  await test.step('Synthetic data: verify exact pairs and counts by name', () => {
-    const records = parseSoldPetsJson(String.raw`[
+  await test.step('Synthetic data: verify integrity and validation boundaries', () => {
+    const result = verifySoldPets(String.raw`[
       { "id": 1, "name": "", "status": "sold" },
       { "id": 2, "name": "   ", "status": "sold" },
       { "id": 3, "name": "\t\n", "status": "sold" },
-      { "id": 4, "name": null, "status": "sold" },
-      { "id": 5, "status": "sold" },
-      { "id": 6, "name": 42, "status": "sold" },
-      { "id": 7, "name": "A", "status": "sold" },
+      { "name": "No ID", "status": "sold" },
+      { "name": "", "status": "sold" },
+      { "id": -9223372036854775808, "name": "A", "status": "sold" },
       { "id": 8, "name": "Milo", "status": "sold" },
       { "id": 9, "name": "Milo", "status": "sold" },
       { "id": 9223372036854775807, "name": " Milo ", "status": "sold" },
-      { "id": 11, "name": "milo", "status": "sold" },
-      { "id": 12, "name": "Milo", "status": "available" }
+      { "id": 9223372036854775806, "name": "milo", "status": "sold" }
     ]`);
-    const pairs = soldPetPairs(records);
-    expect(pairs).toEqual([
-      { id: 7, name: 'A' },
+    expect(result.pairs).toEqual([
+      { id: '-9223372036854775808', name: 'A' },
       { id: 8, name: 'Milo' },
       { id: 9, name: 'Milo' },
       { id: '9223372036854775807', name: ' Milo ' },
-      { id: 11, name: 'milo' },
+      { id: '9223372036854775806', name: 'milo' },
     ]);
+    expect(result.counts).toEqual({ A: 1, Milo: 2, ' Milo ': 1, milo: 1 });
+    expect(result).toMatchObject({ rawCount: 10, blankNames: 4, missingIds: 2 });
 
-    const counts = new PetNameCounts(pairs).countByName();
-    expect(Object.values(counts).reduce((sum, count) => sum + count, 0), 'Synthetic total').toBe(5);
-    expect(counts, 'Exact synthetic counts by name').toEqual({ A: 1, Milo: 2, ' Milo ': 1, milo: 1 });
+    const empty = verifySoldPets('[]');
+    expect(empty).toEqual({ pairs: [], counts: {}, rawCount: 0, blankNames: 0, missingIds: 0 });
+
+    const invalidResponses = [
+      ['[', 'must be valid JSON'],
+      ['{}', 'must be an array'],
+      ['[{"id": 1, "status": "sold"}]', 'must have a string name'],
+      ['[{"name": null, "status": "sold"}]', 'must have a string name'],
+      ['[{"id": null, "name": "", "status": "sold"}]', 'must have a signed int64 ID'],
+      ['[{"id": "1", "name": "A", "status": "sold"}]', 'must have a signed int64 ID'],
+      ['[{"id": 9007199254740991.1, "name": "A", "status": "sold"}]', 'must have a signed int64 ID'],
+      ['[{"id": 9223372036854775808, "name": "A", "status": "sold"}]', 'must have a signed int64 ID'],
+      ['[{"name": "A", "status": "available"}]', 'must have sold status'],
+    ];
+    for (const [body, reason] of invalidResponses) {
+      expect(() => verifySoldPets(body)).toThrow(reason);
+    }
   });
 
-  await test.step('Live API: verify sold-pet response and counts by name', async () => {
+  await test.step('Live API: verify every sold-pet pair and name count', async () => {
     const response = await findSoldPets(request);
     expect(response.status(), 'Find sold pets HTTP status').toBe(200);
-    const records = parseSoldPetsJson(await response.text());
-    expect(Array.isArray(records), 'Sold-pets response is an array').toBe(true);
-
-    const unexpectedStatuses = records.filter(pet => pet?.status !== 'sold').length;
-    expect(unexpectedStatuses, 'Rows without the requested sold status').toBe(0);
-
-    const stringNameRecords = records.filter(({ name }) => typeof name === 'string');
-    const namedRecords = stringNameRecords.filter(({ name }) => name.trim().length > 0);
-    const blankCount = stringNameRecords.length - namedRecords.length;
-    const missingOrNonStringCount = records.length - stringNameRecords.length;
-
-    const pairs = soldPetPairs(records);
-    const counts = new PetNameCounts(pairs).countByName();
-    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
-    expect(total, 'Every projected record contributes one count').toBe(pairs.length);
+    const { pairs, counts, rawCount, blankNames, missingIds } = verifySoldPets(await response.text());
 
     testInfo.annotations.push({
       type: 'Live sold-pet result',
-      description: `${pairs.length} pairs, ${Object.keys(counts).length} distinct names, `
-        + `${records.length - pairs.length} rows excluded for unusable id/name `
-        + `(${blankCount} blank names, ${missingOrNonStringCount} missing or non-string names), `
-        + `${pairs.filter(pet => typeof pet.id === 'string').length} ids preserved as decimal strings`,
+      description: `${rawCount} source rows, ${pairs.length} processed, ${rawCount - pairs.length} excluded `
+        + `(${blankNames} blank names, ${missingIds} missing IDs; reasons can overlap), `
+        + `${Object.keys(counts).length} distinct names`,
     });
 
-    const groupsFromResponse = Object.groupBy(namedRecords, ({ name }) => name);
-    const responseNames = Object.keys(groupsFromResponse);
-    const mismatchedNameCount = responseNames.filter(
-      name => !Object.hasOwn(counts, name) || counts[name] !== groupsFromResponse[name].length,
-    ).length;
-    expect(mismatchedNameCount, 'Valid names missing or miscounted against the API response').toBe(0);
-    expect(Object.keys(counts).length, 'Distinct valid name count matches the API response').toBe(responseNames.length);
-
     const timestamp = new Date().toISOString().replaceAll(':', '-');
-    const pairsPath = testInfo.outputPath(`sold-pets-${timestamp}.json`);
-    const countsPath = testInfo.outputPath(`pet-name-counts-${timestamp}.json`);
-    await writeFile(pairsPath, JSON.stringify(pairs, null, 2) + '\n');
-    await writeFile(countsPath, JSON.stringify(counts, null, 2) + '\n');
+    for (const [name, data] of Object.entries({ 'sold-pets': pairs, 'pet-name-counts': counts })) {
+      const body = JSON.stringify(data, null, 2) + '\n';
+      await writeFile(testInfo.outputPath(`${name}-${timestamp}.json`), body);
+      await testInfo.attach(`${name}.json`, { body, contentType: 'application/json' });
+    }
   });
 });
 
 test('returns 404 for a unique user that was never created', async ({ request }) => {
   const response = await getUser(request, `missing-${randomUUID()}`);
   expect(response.status(), 'Missing user HTTP status').toBe(404);
+  const contentType = response.headers()['content-type'] ?? '';
+  expect(/^application\/json(?:\s*;|$)/i.test(contentType), 'Missing-user response is application/json').toBe(true);
+  const errorBody = await response.json().catch(() => {
+    throw new Error('Missing-user response must be valid JSON');
+  });
+  expect(typeof errorBody?.message === 'string' && errorBody.message.trim().length > 0,
+    'Missing-user response contains a non-empty error message').toBe(true);
 });

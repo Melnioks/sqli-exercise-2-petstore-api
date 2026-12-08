@@ -23,19 +23,19 @@ The SQLI Quality Assurance Automation Test, Exercise 2 (pp. 2–3), asks for the
 - **Run three scenarios, including a negative case.** The third scenario asks for a username it never created and expects the documented `404`. Both successful GET operations use the documented `200` status.
 - **Run the suite in CI and publish a report.** GitHub Actions installs from the lockfile with `npm ci`, runs the suite and uploads the Playwright HTML report when it exists, including after a test failure.
 
-## Project additions
+## Data handling
 
-The user scenarios generate independent UUID-based synthetic usernames. After a successful create, the positive scenario attempts to delete its own record in `finally` and reports cleanup errors separately. The demo returned `200` for creation and deletion in the verified run.
+The three scenarios run independently. The user tests own their UUID-based synthetic usernames. The positive test checks all submitted fields and attempts to delete its own record in `finally` after a successful create. Cleanup failures are reported separately. The negative test checks the `404` status, JSON content type and body, and a non-empty error message.
 
-The sold-pet projection requires an integer ID and a string name with a non-whitespace character. It preserves accepted names exactly and writes wide IDs as decimal strings. The live step independently groups usable names from the same response, checks every name and count, and reports excluded rows. The synthetic step checks blank and missing names, case, surrounding spaces and repeated names.
+`src/petstore.js` handles HTTP calls. `src/sold-pets.js` projects and counts records. The test reads the same response text independently to check the exact ordered pairs, row count, distinct names and per-name counts. The fixed step covers integer boundaries, exclusions, invalid input and an empty array before the live request.
 
-The HTML retains HTTP methods, timings and diagnostics while masking generated usernames in URLs and errors. A successful sold-pet check saves two JSON files under `test-results/` with a shared timestamp. Both come from the same API response: `sold-pets-*.json` contains the projected pairs and `pet-name-counts-*.json` contains the counts by name.
+Checks cover the fields used for the projection. Invalid JSON, a non-array response, a missing or non-string name, an invalid signed `int64` ID, or a status other than `sold` fails the test. Blank names and omitted optional IDs are excluded and counted by reason. A valid empty array passes. Accepted names keep their original spelling and whitespace. IDs outside JavaScript's safe integer range are written as exact decimal strings.
 
 ## CI results
 
-Open the [successful Actions runs on `main`](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/workflows/petstore-api.yml?query=branch%3Amain+is%3Asuccess). The newest run appears first, alongside its tested commit. Under **Artifacts**, download `playwright-report` and open its `index.html` for the test results. Download `sold-pet-results` for the two JSON files from that run. GitHub retains both artifacts for seven days. The badge above shows the current workflow status.
+Open the newest [successful Actions run on `main`](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/workflows/petstore-api.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, download `playwright-report` and open `index.html`. The sold-pet test shows source, processed, excluded and unique-name totals. Its attachments are `sold-pets.json` and `pet-name-counts.json`. Timestamped copies are available under local `test-results/` and in the separate `sold-pet-results` artifact.
 
-Temporarily swapping the `Milo` and `Luna` counts kept the total at three and made the exact per-name assertion fail before the live request.
+The report keeps HTTP timings and diagnostics with generated usernames masked. It attaches only the projected pairs and counts. A response that fails validation produces a diagnostic with the row and reason before any results are attached.
 
 ## Stability
 

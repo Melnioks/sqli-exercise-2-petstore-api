@@ -1,12 +1,11 @@
 export function parseSoldPetsJson(text) {
   try {
     return JSON.parse(text, (key, value, context) => {
-      // JSON numbers outside JavaScript's safe integer range lose precision on parse.
-      if (key === 'id' && typeof value === 'number' && !Number.isSafeInteger(value)
-          && /^-?\d+$/.test(context.source)) {
-        return BigInt(context.source);
-      }
-      return value;
+      if (key !== 'id' || typeof value !== 'number') return value;
+      // Check the wire token before a fraction can round to a safe integer.
+      if (!/^-?\d+$/.test(context.source)) return NaN;
+      if (Number.isSafeInteger(value)) return value === 0 ? 0 : value;
+      return BigInt(context.source);
     });
   } catch {
     throw new Error('Sold-pets response could not be read as JSON');
