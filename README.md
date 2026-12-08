@@ -1,5 +1,7 @@
 # Exercise 2 · Data Handling in APIs
 
+[Exercise 1 · Web Automation](https://github.com/Melnioks/playwright-web-01) | [Exercise 3 · Working with AI](ai/README.md)
+
 [![Petstore API tests](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/workflows/petstore-api.yml/badge.svg?branch=main)](https://github.com/Melnioks/sqli-exercise-2-petstore-api/actions/workflows/petstore-api.yml)
 
 ## Run locally
