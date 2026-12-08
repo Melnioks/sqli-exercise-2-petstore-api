@@ -19,7 +19,7 @@ Playwright Test sends requests to the public Swagger Petstore v2 through its HTT
 The SQLI Quality Assurance Automation Test, Exercise 2 (pp. 2–3), asks for these checks and results.
 
 - **Create and retrieve a user.** The positive scenario sends `POST /user`, reads the record by username and compares every submitted field with the stored value.
-- **Process sold pets.** The test makes one `GET /pet/findByStatus?status=sold` call. A function projects the response to `{id, name}` pairs, and a class counts pets by name. A separate fixed-data step asserts the exact pairs and counts.
+- **Process sold pets.** The test makes one `GET /pet/findByStatus?status=sold` call. A function projects the response to `{id, name}` pairs, and a class counts pets by name.
 - **Run three scenarios, including a negative case.** The third scenario asks for a username it never created and expects the documented `404`. Both successful GET operations use the documented `200` status.
 - **Run the suite in CI and publish a report.** GitHub Actions installs from the lockfile with `npm ci`, runs the suite and uploads the Playwright HTML report when it exists, including after a test failure.
 
@@ -27,7 +27,7 @@ The SQLI Quality Assurance Automation Test, Exercise 2 (pp. 2–3), asks for the
 
 The three scenarios run independently. The user tests own their UUID-based synthetic usernames. The positive test checks all submitted fields and attempts to delete its own record in `finally` after a successful create. Cleanup failures are reported separately. The negative test checks the `404` status, JSON content type and body, and a non-empty error message.
 
-`src/petstore.js` handles HTTP calls. `src/sold-pets.js` projects and counts records. The test reads the same response text independently to check the exact ordered pairs, row count, distinct names and per-name counts. The fixed step covers integer boundaries, exclusions, invalid input and an empty array before the live request.
+`src/petstore.js` handles HTTP calls. `src/sold-pets.js` projects and counts records. The test reads the same live response text independently to check the exact ordered pairs, row count, distinct names and per-name counts.
 
 Checks cover the fields used for the projection. Invalid JSON, a non-array response, a missing or non-string name, an invalid signed `int64` ID, or a status other than `sold` fails the test. Blank names and omitted optional IDs are excluded and counted by reason. A valid empty array passes. Accepted names keep their original spelling and whitespace. IDs outside JavaScript's safe integer range are written as exact decimal strings.
 
